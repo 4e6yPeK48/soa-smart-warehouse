@@ -1,0 +1,195 @@
+name: soa-smart-warehouse
+
+x-cassandra-env: &cassandra-env
+  CASSANDRA_CLUSTER_NAME: smart-warehouse
+  CASSANDRA_DC: dc1
+  CASSANDRA_SEEDS: cassandra-1
+  CASSANDRA_ENDPOINT_SNITCH: GossipingPropertyFileSnitch
+  CASSANDRA_NUM_TOKENS: 16
+  MAX_HEAP_SIZE: 768M
+  HEAP_NEWSIZE: 192M
+
+x-cassandra: &cassandra
+  image: cassandra:5.0.8-bookworm
+  healthcheck:
+    test: ["CMD", "cqlsh", "127.0.0.1", "-e", "SELECT cluster_name FROM system.local"]
+    interval: 5s
+    timeout: 8s
+    start_period: 60s
+    retries: 24
+
+x-app: &app
+  image: ${COMPOSE_PROJECT_NAME:-soa-smart-warehouse}-app:local
+  build: .
+  environment:
+    KAFKA_BROKERS: kafka:9092
+    SCHEMA_REGISTRY_URL: http://schema-registry:8081
+    CASSANDRA_HOSTS: cassandra-1,cassandra-2,cassandra-3
+
+services:
+  kafka:
+    image: apache/kafka:3.9.1
+    environment:
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://:9092,CONTROLLER://:9093,EXTERNAL://:29092
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,EXTERNAL://127.0.0.1:${KAFKA_PORT:-29092}
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_MIN_INSYNC_REPLICAS: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx512m
+    ports:
+      - "127.0.0.1:${KAFKA_PORT:-29092}:29092"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD", "/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "localhost:9092", "--list"]
+      interval: 5s
+      timeout: 8s
+      retries: 18
+      start_period: 15s
+
+  schema-registry:
+    image: confluentinc/cp-schema-registry:7.9.2
+    environment:
+      SCHEMA_REGISTRY_HOST_NAME: schema-registry
+      SCHEMA_REGISTRY_LISTENERS: http://0.0.0.0:8081
+      SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS: PLAINTEXT://kafka:9092
+      SCHEMA_REGISTRY_KAFKASTORE_TOPIC_REPLICATION_FACTOR: 1
+      SCHEMA_REGISTRY_HEAP_OPTS: -Xms128m -Xmx384m
+    depends_on:
+      kafka: {condition: service_healthy}
+    ports:
+      - "127.0.0.1:${REGISTRY_PORT:-8081}:8081"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8081/subjects"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 15s
+
+  cassandra-1:
+    <<: *cassandra
+    environment:
+      <<: *cassandra-env
+      CASSANDRA_RACK: rack1
+    ports:
+      - "127.0.0.1:${CASSANDRA_PORT:-9042}:9042"
+    volumes:
+      - cassandra-1-data:/var/lib/cassandra
+  cassandra-2:
+    <<: *cassandra
+    environment:
+      <<: *cassandra-env
+      CASSANDRA_RACK: rack2
+    depends_on:
+      cassandra-1: {condition: service_healthy}
+    volumes:
+      - cassandra-2-data:/var/lib/cassandra
+  cassandra-3:
+    <<: *cassandra
+    environment:
+      <<: *cassandra-env
+      CASSANDRA_RACK: rack3
+    depends_on:
+      cassandra-2: {condition: service_healthy}
+    volumes:
+      - cassandra-3-data:/var/lib/cassandra
+
+  init-kafka:
+    <<: *app
+    command: ["init-kafka"]
+    depends_on:
+      schema-registry: {condition: service_healthy}
+  init-cassandra:
+    <<: *app
+    command: ["init-cassandra"]
+    depends_on:
+      cassandra-1: {condition: service_healthy}
+      cassandra-2: {condition: service_healthy}
+      cassandra-3: {condition: service_healthy}
+
+  wms:
+    <<: *app
+    command: ["wms"]
+    depends_on:
+      init-kafka: {condition: service_completed_successfully}
+    ports:
+      - "127.0.0.1:${WMS_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "/app/warehouse", "healthcheck", "http://127.0.0.1:8080/health"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+
+  consumer:
+    <<: *app
+    command: ["consumer"]
+    depends_on:
+      init-kafka: {condition: service_completed_successfully}
+      init-cassandra: {condition: service_completed_successfully}
+    ports:
+      - "127.0.0.1:${CONSUMER_PORT:-8082}:8082"
+    healthcheck:
+      test: ["CMD", "/app/warehouse", "healthcheck", "http://127.0.0.1:8082/health"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+
+  lag-exporter:
+    <<: *app
+    command: ["lag-exporter"]
+    depends_on:
+      init-kafka: {condition: service_completed_successfully}
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    depends_on:
+      - lag-exporter
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
+    volumes:
+      - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./observability/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus-data:/prometheus
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:9090/-/ready"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+
+  grafana:
+    image: grafana/grafana:12.1.1
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    depends_on:
+      - prometheus
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3000/api/health"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+
+volumes:
+  prometheus-data:
+  kafka-data:
+  cassandra-1-data:
+  cassandra-2-data:
+  cassandra-3-data:

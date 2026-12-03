@@ -1,0 +1,15 @@
+global:
+  scrape_interval: 5s
+  scrape_timeout: 4s
+  evaluation_interval: 5s
+
+rule_files:
+  - alerts.yml
+
+scrape_configs:
+  - job_name: consumer
+    static_configs:
+      - targets: ["consumer:8082"]
+  - job_name: lag-exporter
+    static_configs:
+      - targets: ["lag-exporter:8083"]

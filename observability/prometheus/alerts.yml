@@ -1,0 +1,8 @@
+groups:
+  - name: warehouse
+    rules:
+      - alert: WarehouseConsumerLagHigh
+        expr: consumer_lag{job="lag-exporter"} > 5
+        for: 15s
+        annotations:
+          summary: 'Consumer lag above 5 on {{ $labels.topic }} partition {{ $labels.partition }}'
