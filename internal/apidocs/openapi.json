@@ -1,0 +1,831 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Smart Warehouse WMS",
+    "version": "1.0.0",
+    "description": "Publish warehouse events and inspect their Kafka coordinates."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "paths": {
+    "/v1/events": {
+      "post": {
+        "summary": "Publish a warehouse event",
+        "description": "201 confirms Kafka publication. The consumer updates Cassandra asynchronously and sends invalid business events to the DLQ. Keep event_id for a retry, choose a new ID and current occurred_at for a new operation.",
+        "operationId": "publishEvent",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ProductReceivedV1"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ProductReceivedV2"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ProductReserved"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ProductMoved"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ProductShipped"
+                  },
+                  {
+                    "$ref": "#/components/schemas/OrderCreated"
+                  },
+                  {
+                    "$ref": "#/components/schemas/OrderCompleted"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ProductReleased"
+                  },
+                  {
+                    "$ref": "#/components/schemas/InventoryCounted"
+                  }
+                ]
+              },
+              "examples": {
+                "received_v1": {
+                  "summary": "Receive 100 using Avro V1",
+                  "value": {
+                    "event_id": "00000000-0000-4000-8000-000000000001",
+                    "warehouse_id": "WH-A",
+                    "event_type": "PRODUCT_RECEIVED",
+                    "occurred_at": "2026-04-01T12:00:00Z",
+                    "product_id": "SKU-001",
+                    "zone_id": "ZONE-A",
+                    "quantity": 100,
+                    "schema_version": 1
+                  }
+                },
+                "reserved": {
+                  "summary": "Reserve 30",
+                  "value": {
+                    "event_id": "00000000-0000-4000-8000-000000000002",
+                    "warehouse_id": "WH-A",
+                    "event_type": "PRODUCT_RESERVED",
+                    "occurred_at": "2026-04-01T12:01:00Z",
+                    "product_id": "SKU-001",
+                    "zone_id": "ZONE-A",
+                    "quantity": 30
+                  }
+                },
+                "moved": {
+                  "summary": "Move 20 from A to B",
+                  "value": {
+                    "event_id": "00000000-0000-4000-8000-000000000003",
+                    "warehouse_id": "WH-A",
+                    "event_type": "PRODUCT_MOVED",
+                    "occurred_at": "2026-04-01T12:02:00Z",
+                    "product_id": "SKU-001",
+                    "from_zone_id": "ZONE-A",
+                    "to_zone_id": "ZONE-B",
+                    "quantity": 20
+                  }
+                },
+                "shipped": {
+                  "summary": "Ship 10 from A",
+                  "value": {
+                    "event_id": "00000000-0000-4000-8000-000000000004",
+                    "warehouse_id": "WH-A",
+                    "event_type": "PRODUCT_SHIPPED",
+                    "occurred_at": "2026-04-01T12:03:00Z",
+                    "product_id": "SKU-001",
+                    "zone_id": "ZONE-A",
+                    "quantity": 10
+                  }
+                },
+                "created": {
+                  "summary": "Create and reserve an order",
+                  "value": {
+                    "event_id": "00000000-0000-4000-8000-000000000005",
+                    "warehouse_id": "WH-A",
+                    "event_type": "ORDER_CREATED",
+                    "occurred_at": "2026-04-01T12:04:00Z",
+                    "order_id": "ORDER-001",
+                    "positions": [
+                      {
+                        "product_id": "SKU-001",
+                        "zone_id": "ZONE-A",
+                        "quantity": 15
+                      }
+                    ]
+                  }
+                },
+                "completed": {
+                  "summary": "Complete the reserved order",
+                  "value": {
+                    "event_id": "00000000-0000-4000-8000-000000000006",
+                    "warehouse_id": "WH-A",
+                    "event_type": "ORDER_COMPLETED",
+                    "occurred_at": "2026-04-01T12:05:00Z",
+                    "order_id": "ORDER-001"
+                  }
+                },
+                "released": {
+                  "summary": "Release 5 from the standalone reserve",
+                  "value": {
+                    "event_id": "00000000-0000-4000-8000-000000000007",
+                    "warehouse_id": "WH-A",
+                    "event_type": "PRODUCT_RELEASED",
+                    "occurred_at": "2026-04-01T12:06:00Z",
+                    "product_id": "SKU-001",
+                    "zone_id": "ZONE-A",
+                    "quantity": 5
+                  }
+                },
+                "counted": {
+                  "summary": "Set available stock to 42",
+                  "value": {
+                    "event_id": "00000000-0000-4000-8000-000000000008",
+                    "warehouse_id": "WH-A",
+                    "event_type": "INVENTORY_COUNTED",
+                    "occurred_at": "2026-04-01T12:07:00Z",
+                    "product_id": "SKU-001",
+                    "zone_id": "ZONE-A",
+                    "counted_quantity": 42
+                  }
+                },
+                "received_v2": {
+                  "summary": "Receive 10 using Avro V2 with a supplier",
+                  "value": {
+                    "event_id": "00000000-0000-4000-8000-000000000009",
+                    "warehouse_id": "WH-A",
+                    "event_type": "PRODUCT_RECEIVED",
+                    "occurred_at": "2026-04-01T12:08:00Z",
+                    "product_id": "SKU-001",
+                    "zone_id": "ZONE-A",
+                    "quantity": 10,
+                    "schema_version": 2,
+                    "supplier_id": "SUP-001"
+                  }
+                },
+                "invalid_shipment_dlq": {
+                  "summary": "Publish an invalid shipment for the DLQ demo",
+                  "value": {
+                    "event_id": "00000000-0000-4000-8000-000000000010",
+                    "warehouse_id": "WH-A",
+                    "event_type": "PRODUCT_SHIPPED",
+                    "occurred_at": "2026-04-01T12:09:00Z",
+                    "product_id": "SKU-001",
+                    "zone_id": "ZONE-A",
+                    "quantity": -5
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Kafka publication confirmed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KafkaReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed event request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Kafka publication could not be confirmed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "summary": "Check WMS HTTP readiness",
+        "operationId": "getHealth",
+        "responses": {
+          "200": {
+            "description": "WMS initialized"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "OrderPosition": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "product_id",
+          "zone_id",
+          "quantity"
+        ],
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Maximum 64 UTF-8 bytes."
+          },
+          "zone_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Maximum 64 UTF-8 bytes."
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ProductReserved": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "event_id",
+          "warehouse_id",
+          "occurred_at",
+          "event_type",
+          "product_id",
+          "zone_id",
+          "quantity"
+        ],
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "warehouse_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Maximum 64 UTF-8 bytes."
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "RFC 3339 with at most millisecond precision."
+          },
+          "event_type": {
+            "type": "string",
+            "enum": [
+              "PRODUCT_RESERVED"
+            ]
+          },
+          "schema_version": {
+            "type": "integer",
+            "enum": [
+              1
+            ],
+            "default": 1
+          },
+          "product_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Maximum 64 UTF-8 bytes."
+          },
+          "zone_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Maximum 64 UTF-8 bytes."
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ProductMoved": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "event_id",
+          "warehouse_id",
+          "occurred_at",
+          "event_type",
+          "product_id",
+          "from_zone_id",
+          "to_zone_id",
+          "quantity"
+        ],
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "warehouse_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Maximum 64 UTF-8 bytes."
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "RFC 3339 with at most millisecond precision."
+          },
+          "event_type": {
+            "type": "string",
+            "enum": [
+              "PRODUCT_MOVED"
+            ]
+          },
+          "schema_version": {
+            "type": "integer",
+            "enum": [
+              1
+            ],
+            "default": 1
+          },
+          "product_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Maximum 64 UTF-8 bytes."
+          },
+          "from_zone_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Maximum 64 UTF-8 bytes."
+          },
+          "to_zone_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Maximum 64 UTF-8 bytes."
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ProductShipped": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "event_id",
+          "warehouse_id",
+          "occurred_at",
+          "event_type",
+          "product_id",
+          "zone_id",
+          "quantity"
+        ],
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "warehouse_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Maximum 64 UTF-8 bytes."
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "RFC 3339 with at most millisecond precision."
+          },
+          "event_type": {
+            "type": "string",
+            "enum": [
+              "PRODUCT_SHIPPED"
+            ]
+          },
+          "schema_version": {
+            "type": "integer",
+            "enum": [
+              1
+            ],
+            "default": 1
+          },
+          "product_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Maximum 64 UTF-8 bytes."
+          },
+          "zone_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Maximum 64 UTF-8 bytes."
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "OrderCreated": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "event_id",
+          "warehouse_id",
+          "occurred_at",
+          "event_type",
+          "order_id",
+          "positions"
+        ],
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "warehouse_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Maximum 64 UTF-8 bytes."
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "RFC 3339 with at most millisecond precision."
+          },
+          "event_type": {
+            "type": "string",
+            "enum": [
+              "ORDER_CREATED"
+            ]
+          },
+          "schema_version": {
+            "type": "integer",
+            "enum": [
+              1
+            ],
+            "default": 1
+          },
+          "order_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Maximum 64 UTF-8 bytes."
+          },
+          "positions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderPosition"
+            }
+          }
+        }
+      },
+      "OrderCompleted": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "event_id",
+          "warehouse_id",
+          "occurred_at",
+          "event_type",
+          "order_id"
+        ],
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "warehouse_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Maximum 64 UTF-8 bytes."
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "RFC 3339 with at most millisecond precision."
+          },
+          "event_type": {
+            "type": "string",
+            "enum": [
+              "ORDER_COMPLETED"
+            ]
+          },
+          "schema_version": {
+            "type": "integer",
+            "enum": [
+              1
+            ],
+            "default": 1
+          },
+          "order_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Maximum 64 UTF-8 bytes."
+          }
+        }
+      },
+      "ProductReleased": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "event_id",
+          "warehouse_id",
+          "occurred_at",
+          "event_type",
+          "product_id",
+          "zone_id",
+          "quantity"
+        ],
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "warehouse_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Maximum 64 UTF-8 bytes."
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "RFC 3339 with at most millisecond precision."
+          },
+          "event_type": {
+            "type": "string",
+            "enum": [
+              "PRODUCT_RELEASED"
+            ]
+          },
+          "schema_version": {
+            "type": "integer",
+            "enum": [
+              1
+            ],
+            "default": 1
+          },
+          "product_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Maximum 64 UTF-8 bytes."
+          },
+          "zone_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Maximum 64 UTF-8 bytes."
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "InventoryCounted": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "event_id",
+          "warehouse_id",
+          "occurred_at",
+          "event_type",
+          "product_id",
+          "zone_id",
+          "counted_quantity"
+        ],
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "warehouse_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Maximum 64 UTF-8 bytes."
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "RFC 3339 with at most millisecond precision."
+          },
+          "event_type": {
+            "type": "string",
+            "enum": [
+              "INVENTORY_COUNTED"
+            ]
+          },
+          "schema_version": {
+            "type": "integer",
+            "enum": [
+              1
+            ],
+            "default": 1
+          },
+          "product_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Maximum 64 UTF-8 bytes."
+          },
+          "zone_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Maximum 64 UTF-8 bytes."
+          },
+          "counted_quantity": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "KafkaReceipt": {
+        "type": "object",
+        "required": [
+          "event_id",
+          "partition",
+          "offset",
+          "schema_version"
+        ],
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "partition": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "offset": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "schema_version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "ProductReceivedV1": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "event_id",
+          "warehouse_id",
+          "occurred_at",
+          "event_type",
+          "product_id",
+          "zone_id",
+          "quantity",
+          "schema_version"
+        ],
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "warehouse_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Maximum 64 UTF-8 bytes."
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "RFC 3339 with at most millisecond precision."
+          },
+          "event_type": {
+            "type": "string",
+            "enum": [
+              "PRODUCT_RECEIVED"
+            ]
+          },
+          "schema_version": {
+            "type": "integer",
+            "enum": [
+              1
+            ]
+          },
+          "product_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Maximum 64 UTF-8 bytes."
+          },
+          "zone_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Maximum 64 UTF-8 bytes."
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ProductReceivedV2": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "event_id",
+          "warehouse_id",
+          "occurred_at",
+          "event_type",
+          "product_id",
+          "zone_id",
+          "quantity"
+        ],
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "warehouse_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Maximum 64 UTF-8 bytes."
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "RFC 3339 with at most millisecond precision."
+          },
+          "event_type": {
+            "type": "string",
+            "enum": [
+              "PRODUCT_RECEIVED"
+            ]
+          },
+          "schema_version": {
+            "type": "integer",
+            "enum": [
+              2
+            ],
+            "default": 2
+          },
+          "product_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Maximum 64 UTF-8 bytes."
+          },
+          "zone_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Maximum 64 UTF-8 bytes."
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "supplier_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "nullable": true,
+            "description": "Optional on schema version 2. Maximum 64 UTF-8 bytes."
+          }
+        }
+      }
+    }
+  }
+}

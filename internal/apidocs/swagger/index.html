@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Smart Warehouse API</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/swagger/swagger-ui.css">
+</head>
+<body>
+  <main id="swagger-ui"></main>
+  <script src="/swagger/swagger-ui-bundle.js"></script>
+  <script>
+    SwaggerUIBundle({
+      url: "/openapi.json",
+      dom_id: "#swagger-ui",
+      presets: [SwaggerUIBundle.presets.apis],
+      layout: "BaseLayout",
+      deepLinking: true,
+      validatorUrl: null,
+      queryConfigEnabled: false
+    });
+  </script>
+</body>
+</html>
