@@ -1,0 +1,16 @@
+{
+  "type": "record",
+  "name": "ProductReceived",
+  "namespace": "warehouse.events",
+  "fields": [
+    {"name": "event_id", "type": "string"},
+    {"name": "warehouse_id", "type": "string"},
+    {"name": "event_type", "type": "string"},
+    {"name": "occurred_at", "type": {"type": "long", "logicalType": "timestamp-millis"}},
+    {"name": "schema_version", "type": "int"},
+    {"name": "product_id", "type": "string"},
+    {"name": "zone_id", "type": "string"},
+    {"name": "quantity", "type": "long"},
+    {"name": "supplier_id", "type": ["null", "string"], "default": null}
+  ]
+}
